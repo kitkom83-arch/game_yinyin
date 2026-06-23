@@ -200,6 +200,7 @@ export default class Fighter {
     }
 
     this.health = Phaser.Math.Clamp(state.health ?? this.health, 0, MAX_HEALTH);
+    this.name = state.name ?? this.name;
     this.meter = Phaser.Math.Clamp(state.meter ?? this.meter, 0, MAX_METER);
     this.facing = state.facing === -1 ? -1 : 1;
     this.isBlocking = Boolean(state.isBlocking);

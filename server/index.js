@@ -13,6 +13,8 @@ const TICK_MS = 1000 / TICK_RATE;
 const ROUND_MS = 99_000;
 const MAX_PLAYERS = 2;
 const ROOM_CODE = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 4);
+const STAGE_IDS = ['neon_rooftop', 'cyber_arena', 'moon_temple', 'toy_room'];
+const RANDOM_STAGE_ID = 'random';
 
 const MOVE_SPEED = 245;
 const JUMP_SPEED = 610;
@@ -75,6 +77,7 @@ const io = new Server(server, {
 });
 
 const rooms = new Map();
+const matchmakingQueue = [];
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size });
@@ -88,6 +91,40 @@ if (existsSync(clientDist)) {
 }
 
 io.on('connection', (socket) => {
+  socket.on('matchmaking:find', (payload, callback) => {
+    leaveCurrentRoom(socket);
+    removeFromMatchmaking(socket.id);
+
+    socket.data.profile = sanitizeProfile(payload?.profile);
+    let opponent = matchmakingQueue.shift();
+    while (opponent && !io.sockets.sockets.has(opponent.socketId)) {
+      opponent = matchmakingQueue.shift();
+    }
+
+    if (!opponent) {
+      matchmakingQueue.push({ socketId: socket.id, profile: socket.data.profile });
+      reply(callback, { ok: true, state: 'waiting' });
+      return;
+    }
+
+    const opponentSocket = io.sockets.sockets.get(opponent.socketId);
+    const room = createRoom();
+    rooms.set(room.code, room);
+
+    const entries = shuffle([
+      { socket: opponentSocket, profile: opponent.profile },
+      { socket, profile: socket.data.profile }
+    ]);
+
+    addPlayerToRoom(room, entries[0].socket, 'P1', entries[0].profile);
+    addPlayerToRoom(room, entries[1].socket, 'P2', entries[1].profile);
+    room.finalStageId = chooseFinalStage(room.players.map((player) => player.profile.selectedStageId));
+
+    reply(callback, { ok: true, roomCode: room.code, playerId: socket.data.playerId, state: 'matched' });
+    opponentSocket.emit('room:updated', { roomCode: room.code, players: 2, maxPlayers: MAX_PLAYERS, state: 'playing' });
+    startMatch(room);
+  });
+
   socket.on('room:create', (_payload, callback) => {
     leaveCurrentRoom(socket);
 
@@ -148,7 +185,31 @@ io.on('connection', (socket) => {
     leaveCurrentRoom(socket);
   });
 
+  socket.on('rematch:request', (payload, callback) => {
+    const roomCode = String(payload?.roomCode ?? socket.data.roomCode ?? '').trim().toUpperCase();
+    const room = rooms.get(roomCode);
+    const player = room?.players.find((entry) => entry.socketId === socket.id);
+
+    if (!room || !player || room.state !== 'ended') {
+      reply(callback, { ok: false, error: 'REMATCH_UNAVAILABLE' });
+      return;
+    }
+
+    player.rematchReady = true;
+    reply(callback, { ok: true, roomCode: room.code, playerId: player.playerId, state: 'waiting' });
+
+    if (room.players.length === MAX_PLAYERS && room.players.every((entry) => entry.rematchReady)) {
+      room.players.forEach((entry) => {
+        entry.rematchReady = false;
+        entry.input = defaultInput();
+        entry.previousInput = defaultInput();
+      });
+      startMatch(room, room.finalStageId);
+    }
+  });
+
   socket.on('disconnect', () => {
+    removeFromMatchmaking(socket.id);
     leaveCurrentRoom(socket, true);
   });
 });
@@ -168,6 +229,7 @@ function createRoom() {
     state: 'waiting',
     players: [],
     fighters: null,
+    finalStageId: STAGE_IDS[0],
     timeLeftMs: ROUND_MS,
     lastTick: 0,
     interval: null,
@@ -176,33 +238,48 @@ function createRoom() {
   };
 }
 
-function addPlayerToRoom(room, socket, playerId) {
+function addPlayerToRoom(room, socket, playerId, profile = sanitizeProfile(socket.data.profile)) {
   room.players.push({
     socketId: socket.id,
     playerId,
+    profile,
     input: defaultInput(),
-    previousInput: defaultInput()
+    previousInput: defaultInput(),
+    rematchReady: false
   });
 
   socket.join(room.code);
   socket.data.roomCode = room.code;
   socket.data.playerId = playerId;
+  socket.data.profile = profile;
 }
 
-function startMatch(room) {
+function startMatch(room, finalStageId = room.finalStageId) {
   room.state = 'playing';
+  room.finalStageId = finalStageId;
+  const p1Profile = getRoomPlayer(room, 'P1')?.profile ?? defaultProfile();
+  const p2Profile = getRoomPlayer(room, 'P2')?.profile ?? defaultProfile();
   room.fighters = {
-    P1: createFighter('P1', 'CYAN STRIKER', 250, 356, 1),
-    P2: createFighter('P2', 'MAGENTA VIPER', 710, 356, -1)
+    P1: createFighter('P1', p1Profile.nickname, 250, 356, 1),
+    P2: createFighter('P2', p2Profile.nickname, 710, 356, -1)
   };
   room.timeLeftMs = ROUND_MS;
   room.lastTick = Date.now();
   room.lastEvent = null;
 
-  io.to(room.code).emit('match:start', {
+  const payload = {
     roomCode: room.code,
+    finalStageId: room.finalStageId,
+    players: publicPlayers(room),
     snapshot: buildSnapshot(room)
-  });
+  };
+
+  for (const player of room.players) {
+    io.to(player.socketId).emit('match:start', {
+      ...payload,
+      playerId: player.playerId
+    });
+  }
 
   room.interval = setInterval(() => tickRoom(room), TICK_MS);
 }
@@ -363,12 +440,13 @@ function buildSnapshot(room) {
   return {
     roomCode: room.code,
     state: room.state,
+    finalStageId: room.finalStageId,
     timeLeft: Math.ceil(room.timeLeftMs / 1000),
     fighters: {
       P1: publicFighter(room.fighters?.P1),
       P2: publicFighter(room.fighters?.P2)
     },
-    players: room.players.map((player) => player.playerId),
+    players: publicPlayers(room),
     lastEvent: room.lastEvent
   };
 }
@@ -401,6 +479,8 @@ function finishMatch(room, winnerId, reason) {
 
   const payload = {
     roomCode: room.code,
+    finalStageId: room.finalStageId,
+    players: publicPlayers(room),
     winnerId: winnerId ?? 'DRAW',
     reason,
     snapshot: buildSnapshot(room)
@@ -410,10 +490,10 @@ function finishMatch(room, winnerId, reason) {
   io.to(room.code).emit('match:end', payload);
 
   setTimeout(() => {
-    if (rooms.get(room.code) === room) {
+    if (rooms.get(room.code) === room && room.state === 'ended') {
       rooms.delete(room.code);
     }
-  }, 10_000).unref?.();
+  }, 60_000).unref?.();
 }
 
 function leaveCurrentRoom(socket, notifyOpponent = false) {
@@ -477,6 +557,71 @@ function broadcastRoomStatus(room) {
     maxPlayers: MAX_PLAYERS,
     state: room.state
   });
+}
+
+function publicPlayers(room) {
+  return room.players.map((player) => ({
+    playerId: player.playerId,
+    nickname: player.profile.nickname,
+    characterId: player.profile.characterId,
+    selectedStageId: player.profile.selectedStageId
+  }));
+}
+
+function sanitizeProfile(profile) {
+  const fallback = defaultProfile();
+  const nickname = String(profile?.nickname ?? fallback.nickname).trim().slice(0, 18) || fallback.nickname;
+  const selectedStageId = sanitizeStageId(profile?.selectedStageId);
+  const characterId = String(profile?.characterId ?? fallback.characterId).trim().slice(0, 32) || fallback.characterId;
+
+  return { nickname, characterId, selectedStageId };
+}
+
+function defaultProfile() {
+  return {
+    nickname: 'PLAYER',
+    characterId: 'cyan_striker',
+    selectedStageId: RANDOM_STAGE_ID
+  };
+}
+
+function sanitizeStageId(stageId) {
+  const value = String(stageId ?? RANDOM_STAGE_ID).trim();
+  if (value === RANDOM_STAGE_ID || STAGE_IDS.includes(value)) {
+    return value;
+  }
+  return RANDOM_STAGE_ID;
+}
+
+function chooseFinalStage(stageIds) {
+  const picks = stageIds.map(sanitizeStageId);
+  if (picks.includes(RANDOM_STAGE_ID)) {
+    return randomItem(STAGE_IDS);
+  }
+  if (picks[0] === picks[1]) {
+    return picks[0];
+  }
+  return randomItem(picks);
+}
+
+function removeFromMatchmaking(socketId) {
+  const index = matchmakingQueue.findIndex((entry) => entry.socketId === socketId);
+  if (index >= 0) {
+    matchmakingQueue.splice(index, 1);
+  }
+}
+
+function shuffle(items) {
+  const next = [...items];
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return next;
+}
+
+function randomItem(items) {
+  return items[Math.floor(Math.random() * items.length)];
 }
 
 function getRoomPlayer(room, playerId) {

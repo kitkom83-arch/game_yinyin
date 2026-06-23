@@ -9,7 +9,7 @@ export default class BootScene extends Phaser.Scene {
     this.createPixelTexture('spark-cyan', '#35f7ff');
     this.createPixelTexture('spark-magenta', '#ff2bd6');
     this.createPixelTexture('spark-lime', '#b8ff4f');
-    this.scene.start('MenuScene');
+    this.scene.start('LoginScene');
   }
 
   createPixelTexture(key, color) {

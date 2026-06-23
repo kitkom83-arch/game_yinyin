@@ -61,6 +61,22 @@ export default class SocketClient {
     return response;
   }
 
+  async findMatch(profile) {
+    await this.connect();
+    const response = await this.request('matchmaking:find', { profile });
+    this.applySession(response);
+    return response;
+  }
+
+  async requestRematch(roomCode) {
+    await this.connect();
+    const response = await this.request('rematch:request', {
+      roomCode: roomCode ?? this.roomCode
+    });
+    this.applySession(response);
+    return response;
+  }
+
   sendInput(input) {
     if (!this.socket?.connected || !this.roomCode) {
       return;
@@ -85,7 +101,10 @@ export default class SocketClient {
   }
 
   onMatchStart(handler) {
-    return this.on('match:start', handler);
+    return this.on('match:start', (payload) => {
+      this.applySession(payload);
+      handler(payload);
+    });
   }
 
   onGameState(handler) {
@@ -155,8 +174,8 @@ export default class SocketClient {
   }
 
   applySession(response) {
-    this.roomCode = response.roomCode;
-    this.playerId = response.playerId;
+    this.roomCode = response.roomCode ?? this.roomCode;
+    this.playerId = response.playerId ?? this.playerId;
   }
 }
 

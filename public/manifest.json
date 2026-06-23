@@ -1,0 +1,9 @@
+{
+  "name": "Neon Clash",
+  "short_name": "Neon Clash",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "start_url": "/",
+  "background_color": "#050711",
+  "theme_color": "#050711"
+}

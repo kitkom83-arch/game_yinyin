@@ -1,5 +1,5 @@
 :root {
-  --bg: #050510;
+  --bg: #050711;
   --panel: rgba(12, 13, 34, 0.9);
   --cyan: #35f7ff;
   --magenta: #ff2bd6;
@@ -27,6 +27,10 @@ body,
   -webkit-user-select: none;
 }
 
+html {
+  background: #050711;
+}
+
 body {
   position: fixed;
   inset: 0;
@@ -34,47 +38,43 @@ body {
   background:
     radial-gradient(circle at 18% 22%, rgba(53, 247, 255, 0.18), transparent 26%),
     radial-gradient(circle at 82% 72%, rgba(255, 43, 214, 0.16), transparent 28%),
-    linear-gradient(145deg, #04040b 0%, #09081a 45%, #111020 100%);
+    linear-gradient(145deg, #050711 0%, #09081a 45%, #111020 100%);
   font-family: Orbitron, Rajdhani, 'Segoe UI', Arial, sans-serif;
 }
 
 #game {
-  display: grid;
-  place-items: center;
+  position: relative;
+  display: block;
 }
 
 canvas {
   display: block;
-  width: 100vw;
-  height: 100dvh;
-  max-width: 100vw;
-  max-height: 100dvh;
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  max-width: 100%;
+  max-height: 100%;
   border: 0;
   box-shadow: none;
 }
 
-body::before {
-  content: 'กรุณาหมุนจอแนวนอน\A Rotate Device';
+.neon-dev-preview-warning {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  display: none;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 32px;
   color: #ecf8ff;
-  background: #050510;
+  background: rgba(5, 7, 17, 0.9);
   font: 900 30px/1.35 Arial, sans-serif;
   text-align: center;
   white-space: pre-line;
+  pointer-events: none;
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-  body::before {
-    display: grid;
-  }
-
-  #game,
-  .neon-mobile-controls {
-    display: none !important;
-  }
+.neon-dev-preview-warning.is-hidden {
+  display: none;
 }

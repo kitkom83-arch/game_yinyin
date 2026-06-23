@@ -7,82 +7,112 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    const { width, height } = this.scale;
+    const centerX = width / 2;
+    const centerY = height / 2;
     this.joinCode = '';
     this.joinInputFocused = false;
     this.onlineClient = null;
     this.onlineTransfer = false;
     this.clientUnsubscribers = [];
+    this.logoTapCount = 0;
+    this.devButton = null;
 
     this.drawBackground();
 
-    this.add.text(480, 62, 'NEON CLASH', {
+    const title = this.add.text(centerX, height * 0.12, 'NEON CLASH', {
       fontFamily: 'Arial Black, Impact, sans-serif',
-      fontSize: '58px',
+      fontSize: `${Phaser.Math.Clamp(height * 0.13, 34, 58)}px`,
       color: '#ecf8ff',
       stroke: '#ff2bd6',
       strokeThickness: 4,
       shadow: { color: '#35f7ff', blur: 18, fill: true }
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-    this.add.text(480, 116, 'ONLINE MATCH', {
+    title.on('pointerdown', () => {
+      this.logoTapCount += 1;
+      if (this.logoTapCount >= 5 && this.devButton) {
+        this.devButton.forEach((item) => item.setVisible(true));
+      }
+    });
+
+    this.add.text(centerX, height * 0.21, 'ONLINE MATCH', {
       fontFamily: 'Arial Black, sans-serif',
-      fontSize: '24px',
+      fontSize: `${Phaser.Math.Clamp(height * 0.046, 14, 22)}px`,
       color: '#b8ff4f',
       letterSpacing: 2
     }).setOrigin(0.5);
 
-    this.add.text(480, 158, 'Create Room แล้วส่งรหัสให้เพื่อน', {
+    this.add.text(centerX, height * 0.285, 'แตะ Enter Fullscreen ก่อนเล่น หรือ Add to Home Screen เพื่อเล่นเต็มจอ', {
       fontFamily: 'Arial, sans-serif',
-      fontSize: '18px',
+      fontSize: `${Phaser.Math.Clamp(height * 0.031, 11, 16)}px`,
       color: '#ecf8ff'
     }).setOrigin(0.5);
 
-    this.add.text(480, 186, 'เพื่อนกด Join Room แล้วใส่รหัส', {
+    this.add.text(centerX, height * 0.34, 'Create Room แล้วส่งรหัสให้เพื่อน / เพื่อนกด Join Room แล้วใส่รหัส', {
       fontFamily: 'Arial, sans-serif',
-      fontSize: '18px',
+      fontSize: `${Phaser.Math.Clamp(height * 0.029, 10, 15)}px`,
       color: '#35f7ff'
     }).setOrigin(0.5);
 
-    this.createButton(292, 286, 'CREATE ROOM', {
-      width: 310,
-      height: 72,
-      fontSize: 27,
+    this.createButton(centerX, height * 0.445, 'ENTER FULLSCREEN', {
+      width: Phaser.Math.Clamp(width * 0.28, 190, 280),
+      height: Phaser.Math.Clamp(height * 0.105, 38, 54),
+      fontSize: Phaser.Math.Clamp(height * 0.041, 15, 22),
+      accent: 0xb8ff4f,
+      onClick: () => this.enterFullscreen()
+    });
+
+    const rowY = height * 0.58;
+    const gap = Phaser.Math.Clamp(width * 0.018, 8, 18);
+    const createWidth = Phaser.Math.Clamp(width * 0.2, 140, 210);
+    const inputWidth = Phaser.Math.Clamp(width * 0.13, 92, 142);
+    const joinWidth = Phaser.Math.Clamp(width * 0.18, 126, 190);
+    const buttonHeight = Phaser.Math.Clamp(height * 0.1, 36, 50);
+    const totalWidth = createWidth + inputWidth + joinWidth + gap * 2;
+    const startX = centerX - totalWidth / 2;
+
+    this.createButton(startX + createWidth / 2, rowY, 'CREATE ROOM', {
+      width: createWidth,
+      height: buttonHeight,
+      fontSize: Phaser.Math.Clamp(height * 0.034, 12, 18),
       onClick: () => this.createOnlineRoom()
     });
 
-    this.createRoomInput(560, 286);
+    this.createRoomInput(startX + createWidth + gap + inputWidth / 2, rowY, inputWidth, buttonHeight);
 
-    this.createButton(748, 286, 'JOIN ROOM', {
-      width: 250,
-      height: 72,
-      fontSize: 26,
+    this.createButton(startX + createWidth + inputWidth + gap * 2 + joinWidth / 2, rowY, 'JOIN ROOM', {
+      width: joinWidth,
+      height: buttonHeight,
+      fontSize: Phaser.Math.Clamp(height * 0.034, 12, 18),
       accent: 0xb8ff4f,
       onClick: () => this.joinOnlineRoom()
     });
 
-    this.createButton(480, 370, 'COPY ROOM CODE', {
-      width: 350,
-      height: 60,
-      fontSize: 22,
+    this.createButton(centerX, height * 0.71, 'COPY ROOM CODE', {
+      width: Phaser.Math.Clamp(width * 0.24, 170, 250),
+      height: Phaser.Math.Clamp(height * 0.082, 30, 42),
+      fontSize: Phaser.Math.Clamp(height * 0.029, 11, 16),
       accent: 0xff2bd6,
       onClick: () => this.copyRoomCode()
     });
 
-    this.statusText = this.add.text(480, 434, 'Online only. Create or join a room to fight.', {
-      fontSize: '17px',
+    this.statusText = this.add.text(centerX, height * 0.82, 'Online only. Create or join a room to fight.', {
+      fontSize: `${Phaser.Math.Clamp(height * 0.029, 11, 15)}px`,
       color: '#ecf8ff',
       align: 'center',
-      wordWrap: { width: 820 }
+      wordWrap: { width: width * 0.86 }
     }).setOrigin(0.5).setAlpha(0.9);
 
-    this.createButton(480, 502, 'DEV LOCAL MATCH', {
-      width: 230,
-      height: 38,
-      fontSize: 14,
+    this.devButton = this.createButton(centerX, height - 24, 'DEV LOCAL MATCH', {
+      width: Phaser.Math.Clamp(width * 0.18, 130, 180),
+      height: 26,
+      fontSize: 10,
       accent: 0x3d426b,
       hover: 0x35f7ff,
       onClick: () => this.startDevLocalGame()
     });
+    this.devButton.forEach((item) => item.setVisible(false));
 
     this.roomInputHandler = (event) => this.handleRoomInput(event);
     this.input.keyboard.on('keydown', this.roomInputHandler);
@@ -185,14 +215,14 @@ export default class MenuScene extends Phaser.Scene {
     });
   }
 
-  createRoomInput(x, y) {
-    this.roomInputRect = this.add.rectangle(x, y, 170, 72, 0x050510, 0.94)
+  createRoomInput(x, y, width = 170, height = 72) {
+    this.roomInputRect = this.add.rectangle(x, y, width, height, 0x050510, 0.94)
       .setStrokeStyle(3, 0x35f7ff, 0.88)
       .setInteractive({ useHandCursor: true });
 
     this.roomCodeText = this.add.text(x, y, 'ABCD', {
       fontFamily: 'Arial Black, sans-serif',
-      fontSize: '30px',
+      fontSize: `${Phaser.Math.Clamp(height * 0.42, 16, 26)}px`,
       color: '#ecf8ff',
       align: 'center'
     }).setOrigin(0.5).setAlpha(0.42);
@@ -257,28 +287,45 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   drawBackground() {
+    const { width, height } = this.scale;
     const g = this.add.graphics();
     g.fillStyle(0x050510, 1);
-    g.fillRect(0, 0, 960, 540);
+    g.fillRect(0, 0, width, height);
 
-    for (let x = -80; x < 1040; x += 80) {
+    for (let x = -height * 0.2; x < width + height * 0.2; x += 80) {
       g.lineStyle(1, 0x35f7ff, 0.12);
       g.beginPath();
-      g.moveTo(x, 540);
-      g.lineTo(x + 300, 0);
+      g.moveTo(x, height);
+      g.lineTo(x + height * 0.56, 0);
       g.strokePath();
     }
 
-    for (let y = 0; y < 540; y += 54) {
+    for (let y = 0; y < height; y += Math.max(36, height * 0.1)) {
       g.lineStyle(1, 0xff2bd6, 0.1);
       g.beginPath();
       g.moveTo(0, y);
-      g.lineTo(960, y);
+      g.lineTo(width, y);
       g.strokePath();
     }
 
     g.fillStyle(0x111733, 0.62);
-    g.fillRoundedRect(108, 220, 744, 196, 12);
+    g.fillRoundedRect(width * 0.17, height * 0.39, width * 0.66, height * 0.41, 10);
+  }
+
+  async enterFullscreen() {
+    try {
+      if (!this.scale.isFullscreen) {
+        this.scale.startFullscreen();
+      }
+      this.setStatus('Fullscreen ready. Create or join a room.');
+    } catch (_error) {
+      try {
+        await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+        this.setStatus('Fullscreen ready. Create or join a room.');
+      } catch (fallbackError) {
+        this.setStatus(`Fullscreen unavailable: ${this.formatError(fallbackError)}`);
+      }
+    }
   }
 
   createButton(x, y, label, options = {}) {
@@ -308,6 +355,6 @@ export default class MenuScene extends Phaser.Scene {
       text.setColor('#ecf8ff');
     });
 
-    return rect;
+    return [rect, text];
   }
 }
